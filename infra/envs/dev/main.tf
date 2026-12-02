@@ -19,13 +19,15 @@ module "alb" {
 module "ecs" {
   source            = "../../modules/ecs"
   name              = "shp-dev"
-  image             = "${module.api_repo.repository_url}:v2"
+  image             = "${module.api_repo.repository_url}:v4"
   subnet_ids        = module.network.public_subnet_ids
   security_group_id = module.network.app_sg_id
   target_group_arn  = module.alb.target_group_arn
   db_host           = module.rds.address
   db_name           = var.db_name
   db_secret_arn     = module.rds.secret_arn
+  queue_url         = module.orders_queue.url
+  queue_arn         = module.orders_queue.arn
 
   depends_on = [module.alb] # listener must exist first
 }
@@ -37,4 +39,9 @@ module "rds" {
   security_group_id = module.network.db_sg_id
   db_name           = var.db_name
   db_username       = var.db_username
+}
+
+module "orders_queue" {
+  source = "../../modules/sqs"
+  name   = "shp-dev-orders"
 }

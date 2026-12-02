@@ -14,6 +14,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = 256      # 0.25 vCPU
   memory                   = 512      # MB
   execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.api_task.arn
 
   container_definitions = jsonencode([{
     name         = "api"
@@ -22,7 +23,8 @@ resource "aws_ecs_task_definition" "api" {
     portMappings = [{ containerPort = 8080 }]
     environment = [
       { name = "DB_HOST", value = var.db_host },
-      { name = "DB_NAME", value = var.db_name }
+      { name = "DB_NAME", value = var.db_name },
+      { name = "QUEUE_URL", value = var.queue_url }
     ]
     secrets = [
       { name = "DB_USER", valueFrom = "${var.db_secret_arn}:username::" },
