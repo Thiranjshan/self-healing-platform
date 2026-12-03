@@ -2,3 +2,7 @@
 *.tfstate*
 *.tfplan
 backend.hcl
+collect.zip
+diagnose.zip
+__pycache__/
+.pytest_cache/

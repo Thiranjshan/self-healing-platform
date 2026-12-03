@@ -45,3 +45,23 @@ module "orders_queue" {
   source = "../../modules/sqs"
   name   = "shp-dev-orders"
 }
+
+module "observability" {
+  source         = "../../modules/observability"
+  name           = "shp-dev"
+  alert_email    = var.alert_email
+  queue_name     = module.orders_queue.name
+  dlq_name       = module.orders_queue.dlq_name
+  alb_arn_suffix = module.alb.arn_suffix
+  cluster_name   = "shp-dev"
+}
+
+module "workflow" {
+  source    = "../../modules/workflow"
+  name      = "shp-dev"
+  topic_arn = module.observability.topic_arn
+  queue_url = module.orders_queue.url
+  queue_arn = module.orders_queue.arn
+  dlq_url   = module.orders_queue.dlq_url
+  dlq_arn   = module.orders_queue.dlq_arn
+}
