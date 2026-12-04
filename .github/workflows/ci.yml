@@ -32,12 +32,13 @@ jobs:
         run: python -m pytest -v test_diagnose.py
 
   aws-identity:
-    name: Verify AWS identity
+    name: Build and push API image
     needs: diagnosis
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     permissions:
+      contents: read
       id-token: write
 
     steps:
@@ -50,3 +51,22 @@ jobs:
 
       - name: Show AWS identity
         run: aws sts get-caller-identity
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push API image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          tag="sha-${GITHUB_SHA}-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          image="${REGISTRY}/shp-dev-api:${tag}"
+
+          docker build --platform linux/amd64 --tag "$image" app/api
+          docker push "$image"
+
+          echo "Published \`$image\`" >> "$GITHUB_STEP_SUMMARY"
