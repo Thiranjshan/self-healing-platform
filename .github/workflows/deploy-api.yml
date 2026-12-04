@@ -1,0 +1,76 @@
+name: Deploy dev API
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: deploy-shp-dev-api
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+  CLUSTER: shp-dev
+  SERVICE: api
+  IMAGE: 486940690100.dkr.ecr.ap-southeast-2.amazonaws.com/shp-dev-api:sha-05e7b8f246f08e6c67655445b4aa475999694a57-run-47296994044-1
+
+jobs:
+  deploy:
+    name: Deploy reviewed image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Sign in to AWS with OIDC
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::486940690100:role/shp-dev-github-actions
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: deploy-${{ github.run_id }}
+
+      - name: Read the task definition currently serving the API
+        run: |
+          current=$(aws ecs describe-services \
+            --cluster "$CLUSTER" --services "$SERVICE" \
+            --query 'services[0].taskDefinition' --output text)
+
+          aws ecs describe-task-definition \
+            --task-definition "$current" \
+            --query taskDefinition > "$RUNNER_TEMP/api-task.json"
+
+          echo "Starting revision: $current" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set the api container image
+        id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: ${{ runner.temp }}/api-task.json
+          container-name: api
+          image: ${{ env.IMAGE }}
+
+      - name: Register and deploy the new revision
+        id: rollout
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          cluster: ${{ env.CLUSTER }}
+          service: ${{ env.SERVICE }}
+          wait-for-service-stability: true
+
+      - name: Verify which revision is serving
+        env:
+          EXPECTED: ${{ steps.rollout.outputs.task-definition-arn }}
+        run: |
+          actual=$(aws ecs describe-services \
+            --cluster "$CLUSTER" --services "$SERVICE" \
+            --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition | [0]' \
+            --output text)
+
+          echo "Requested revision: $EXPECTED" >> "$GITHUB_STEP_SUMMARY"
+          echo "Serving revision: $actual" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "::error::API stabilized on $actual. Expected $EXPECTED."
+            exit 1
+          fi
