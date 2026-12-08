@@ -2,9 +2,14 @@ name: Deploy dev API
 
 on:
   workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag published by the successful CI run"
+        required: true
+        type: string
 
 permissions:
-  id-token: write
+  contents: read
 
 concurrency:
   group: deploy-shp-dev-api
@@ -14,7 +19,8 @@ env:
   AWS_REGION: ap-southeast-2
   CLUSTER: shp-dev
   SERVICE: api
-  IMAGE: 486940690100.dkr.ecr.ap-southeast-2.amazonaws.com/shp-dev-api:sha-05e7b8f246f08e6c67655445b4aa475999694a57-run-47296994044-1
+  REPOSITORY: shp-dev-api
+  REGISTRY: 211902758103.dkr.ecr.ap-southeast-2.amazonaws.com
 
 jobs:
   deploy:
@@ -22,22 +28,51 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Sign in to AWS with OIDC
+      - name: Sign in to AWS
         uses: aws-actions/configure-aws-credentials@v5
         with:
-          role-to-assume: arn:aws:iam::486940690100:role/shp-dev-github-actions
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-          role-session-name: deploy-${{ github.run_id }}
+          allowed-account-ids: "211902758103"
 
-      - name: Read the task definition currently serving the API
+      - name: Resolve the image digest
+        id: image
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          if [[ ! "$IMAGE_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Enter a valid ECR image tag."
+            exit 1
+          fi
+
+          digest=$(aws ecr describe-images \
+            --repository-name "$REPOSITORY" \
+            --image-ids "imageTag=$IMAGE_TAG" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text)
+
+          if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::ECR did not return a valid image digest."
+            exit 1
+          fi
+
+          image="${REGISTRY}/${REPOSITORY}@${digest}"
+          echo "uri=$image" >> "$GITHUB_OUTPUT"
+          echo "Image: $image" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Read the current API task definition
         run: |
           current=$(aws ecs describe-services \
-            --cluster "$CLUSTER" --services "$SERVICE" \
-            --query 'services[0].taskDefinition' --output text)
+            --cluster "$CLUSTER" \
+            --services "$SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)
 
           aws ecs describe-task-definition \
             --task-definition "$current" \
-            --query taskDefinition > "$RUNNER_TEMP/api-task.json"
+            --query taskDefinition \
+            > "$RUNNER_TEMP/api-task.json"
 
           echo "Starting revision: $current" >> "$GITHUB_STEP_SUMMARY"
 
@@ -47,7 +82,7 @@ jobs:
         with:
           task-definition: ${{ runner.temp }}/api-task.json
           container-name: api
-          image: ${{ env.IMAGE }}
+          image: ${{ steps.image.outputs.uri }}
 
       - name: Register and deploy the new revision
         id: rollout
@@ -63,7 +98,8 @@ jobs:
           EXPECTED: ${{ steps.rollout.outputs.task-definition-arn }}
         run: |
           actual=$(aws ecs describe-services \
-            --cluster "$CLUSTER" --services "$SERVICE" \
+            --cluster "$CLUSTER" \
+            --services "$SERVICE" \
             --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition | [0]' \
             --output text)
 
