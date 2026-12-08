@@ -1,6 +1,7 @@
 .terraform/
 *.tfstate*
 *.tfplan
+*-plan.txt
 backend.hcl
 collect.zip
 diagnose.zip

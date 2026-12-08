@@ -31,42 +31,42 @@ jobs:
       - name: Run diagnosis tests
         run: python -m pytest -v test_diagnose.py
 
-  aws-identity:
-    name: Build and push API image
-    needs: diagnosis
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+  # aws-identity:
+  #   name: Build and push API image
+  #   needs: diagnosis
+  #   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  #   runs-on: ubuntu-latest
 
-    permissions:
-      contents: read
-      id-token: write
+  #   permissions:
+  #     contents: read
+  #     id-token: write
 
-    steps:
-      - name: Sign in to AWS with OIDC
-        uses: aws-actions/configure-aws-credentials@v5
-        with:
-          role-to-assume: arn:aws:iam::486940690100:role/shp-dev-github-actions
-          aws-region: ap-southeast-2
-          role-session-name: github-${{ github.run_id }}
+  #   steps:
+  #     - name: Sign in to AWS with OIDC
+  #       uses: aws-actions/configure-aws-credentials@v5
+  #       with:
+  #         role-to-assume: arn:aws:iam::486940690100:role/shp-dev-github-actions
+  #         aws-region: ap-southeast-2
+  #         role-session-name: github-${{ github.run_id }}
 
-      - name: Show AWS identity
-        run: aws sts get-caller-identity
+  #     - name: Show AWS identity
+  #       run: aws sts get-caller-identity
 
-      - name: Check out repository
-        uses: actions/checkout@v4
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
 
-      - name: Log in to Amazon ECR
-        id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+  #     - name: Log in to Amazon ECR
+  #       id: ecr
+  #       uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build and push API image
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-        run: |
-          tag="sha-${GITHUB_SHA}-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          image="${REGISTRY}/shp-dev-api:${tag}"
+  #     - name: Build and push API image
+  #       env:
+  #         REGISTRY: ${{ steps.ecr.outputs.registry }}
+  #       run: |
+  #         tag="sha-${GITHUB_SHA}-run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+  #         image="${REGISTRY}/shp-dev-api:${tag}"
 
-          docker build --platform linux/amd64 --tag "$image" app/api
-          docker push "$image"
+  #         docker build --platform linux/amd64 --tag "$image" app/api
+  #         docker push "$image"
 
-          echo "Published \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+  #         echo "Published \`$image\`" >> "$GITHUB_STEP_SUMMARY"
