@@ -70,4 +70,7 @@ resource "aws_ecs_service" "api" {
     aws_iam_role_policy_attachment.execution,
     aws_iam_role_policy.db_secret
   ]
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
 }
