@@ -1,7 +1,8 @@
 data "archive_file" "approval" {
-  type        = "zip"
-  source_file = "${path.module}/lambda/approval.py"
-  output_path = "${path.module}/approval.zip"
+  type             = "zip"
+  source_file      = "${path.module}/lambda/approval.py"
+  output_path      = "${path.module}/approval.zip"
+  output_file_mode = "0644"
 }
 
 resource "aws_cloudwatch_log_group" "approval" {

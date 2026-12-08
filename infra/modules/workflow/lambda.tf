@@ -1,9 +1,10 @@
 data "aws_caller_identity" "current" {}
 
 data "archive_file" "collect" {
-  type        = "zip"
-  source_file = "${path.module}/lambda/collect.py"
-  output_path = "${path.module}/collect.zip"
+  type             = "zip"
+  source_file      = "${path.module}/lambda/collect.py"
+  output_path      = "${path.module}/collect.zip"
+  output_file_mode = "0644"
 }
 
 resource "aws_cloudwatch_log_group" "collect" {
