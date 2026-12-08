@@ -138,3 +138,50 @@ jobs:
 
       - name: Plan dev infrastructure
         run: terraform -chdir=infra/envs/dev plan -input=false -lock-timeout=5m -no-color
+    
+  terraform-apply:
+    name: Apply dev infrastructure
+    needs: [diagnosis, terraform, aws-identity]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    concurrency:
+      group: terraform-apply-dev
+      cancel-in-progress: false
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Sign in for infrastructure deployment
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_TERRAFORM_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_TERRAFORM_SECRET_ACCESS_KEY }}
+          aws-region: ap-southeast-2
+          allowed-account-ids: "211902758103"
+
+      - name: Initialize dev backend
+        run: terraform -chdir=infra/envs/dev init -input=false
+
+      - name: Create the deployment plan
+        run: |
+          terraform -chdir=infra/envs/dev plan \
+            -input=false \
+            -lock-timeout=5m \
+            -out="$RUNNER_TEMP/dev.tfplan"
+
+      - name: Apply the saved plan
+        run: |
+          terraform -chdir=infra/envs/dev apply \
+            -input=false \
+            -lock-timeout=5m \
+            "$RUNNER_TEMP/dev.tfplan"
