@@ -33,7 +33,7 @@ jobs:
 
   aws-identity:
     name: Build and push API image
-    needs: diagnosis
+    needs: [diagnosis,terraform]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
@@ -70,3 +70,33 @@ jobs:
           docker push "$image"
 
           echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
+  terraform:
+    name: Check Terraform
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive infra
+
+      - name: Initialize bootstrap for validation
+        run: terraform -chdir=infra/bootstrap init -backend=false -input=false
+
+      - name: Validate bootstrap
+        run: terraform -chdir=infra/bootstrap validate
+
+      - name: Initialize dev for validation
+        run: terraform -chdir=infra/envs/dev init -backend=false -input=false
+
+      - name: Validate dev
+        run: terraform -chdir=infra/envs/dev validate
