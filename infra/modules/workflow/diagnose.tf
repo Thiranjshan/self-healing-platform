@@ -1,7 +1,8 @@
 data "archive_file" "diagnose" {
-  type        = "zip"
-  source_file = "${path.module}/lambda/diagnose.py"
-  output_path = "${path.module}/diagnose.zip"
+  type             = "zip"
+  source_file      = "${path.module}/lambda/diagnose.py"
+  output_path      = "${path.module}/diagnose.zip"
+  output_file_mode = "0644"
 }
 
 resource "aws_cloudwatch_log_group" "diagnose" {
