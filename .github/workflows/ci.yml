@@ -100,3 +100,41 @@ jobs:
 
       - name: Validate dev
         run: terraform -chdir=infra/envs/dev validate
+  terraform-plan:
+    name: Plan dev infrastructure
+    needs: [diagnosis, terraform]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    concurrency:
+      group: terraform-plan-dev
+      cancel-in-progress: false
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+
+      - name: Sign in for planning
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_PLAN_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_PLAN_SECRET_ACCESS_KEY }}
+          aws-region: ap-southeast-2
+          allowed-account-ids: "211902758103"
+
+      - name: Initialize dev backend
+        run: terraform -chdir=infra/envs/dev init -input=false
+
+      - name: Plan dev infrastructure
+        run: terraform -chdir=infra/envs/dev plan -input=false -lock-timeout=5m -no-color
