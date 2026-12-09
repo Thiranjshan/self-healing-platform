@@ -7,6 +7,7 @@ import psycopg2
 
 QUEUE_URL = os.environ["QUEUE_URL"]
 sqs = boto3.client("sqs", region_name="ap-southeast-2")
+POLL_DELAY_SECONDS = int(os.environ.get("POLL_DELAY_SECONDS", "0"))
 
 
 def connect():
@@ -28,6 +29,14 @@ with db, db.cursor() as cur:
 print("worker started", flush=True)
 
 while True:
+    while True:
+    time.sleep(POLL_DELAY_SECONDS)
+
+    resp = sqs.receive_message(
+        QueueUrl=QUEUE_URL,
+        MaxNumberOfMessages=5,
+        WaitTimeSeconds=20,
+    )
     resp = sqs.receive_message(
         QueueUrl=QUEUE_URL, MaxNumberOfMessages=5, WaitTimeSeconds=20
     )
