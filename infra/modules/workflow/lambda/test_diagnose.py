@@ -44,3 +44,30 @@ def test_failed_collection_is_not_evidence():
     e = ev(services={"worker": {"running": 0, "desired": 1}},
            worker_errors={"collect_error": "timeout"})
     assert diagnose(e)["cause"] == "unknown"
+
+def delayed_orders(age):
+    return ev(
+        queues={"orders": {"visible": 5}, "dlq": {"visible": 0}},
+        queue_age=age,
+    )
+
+
+def test_running_worker_with_old_orders_escalates():
+    result = diagnose(delayed_orders({"available": True, "seconds": 180}))
+    assert result["cause"] == "worker_processing_delayed"
+    assert result["action"] == "escalate"
+    assert result["needs_approval"] is False
+
+
+def test_young_orders_do_not_trigger_delay_rule():
+    result = diagnose(delayed_orders({"available": True, "seconds": 30}))
+    assert result["cause"] == "unknown"
+
+
+def test_unavailable_queue_age_is_not_delay_evidence():
+    for age in (
+        {"available": False, "reason": "no recent datapoints"},
+        {"available": False, "reason": "latest datapoint is stale"},
+        {"collect_error": "AccessDenied"},
+    ):
+        assert diagnose(delayed_orders(age))["cause"] == "unknown"
