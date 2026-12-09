@@ -29,7 +29,6 @@ with db, db.cursor() as cur:
 print("worker started", flush=True)
 
 while True:
-    while True:
     time.sleep(POLL_DELAY_SECONDS)
 
     resp = sqs.receive_message(
