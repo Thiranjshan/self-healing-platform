@@ -48,16 +48,37 @@ def diagnose(evidence):
         and worker.get("desired", 0) > 0
         and worker.get("running", 0) >= worker.get("desired", 0)
     ):
+        explanation = (
+            f"oldest queued order is {age['seconds']:.0f}s old, "
+            f"{backlog} orders are waiting, and "
+            f"{worker['running']} worker task(s) are running"
+        )
+
+        can_scale = (
+            worker.get("desired") == 1
+            and worker.get("running") == 1
+            and worker.get("rollout") == "COMPLETED"
+            and evidence.get("worker_errors") == []
+            and evidence.get("api_errors") == []
+            and queues.get("dlq", {}).get("visible") == 0
+        )
+
+        if can_scale:
+            return result(
+                "worker_processing_delayed",
+                "medium",
+                "scale_worker_to_two",
+                True,
+                explanation + "; propose increasing worker desired count to 2",
+            )
+
         return result(
             "worker_processing_delayed",
             "medium",
             "escalate",
             False,
-            f"oldest queued order is {age['seconds']:.0f}s old, "
-            f"{backlog} orders are waiting, and "
-            f"{worker['running']} worker task(s) are running",
+            explanation + "; scaling conditions are not met",
         )
-
     return result("unknown", "low", "escalate", False, "no rule matched")
 
 
