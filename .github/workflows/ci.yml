@@ -28,6 +28,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+    
+      - name: Check application Python syntax
+        working-directory: .
+        run: python -m compileall -q app/api
 
       - name: Install pytest
         run: python -m pip install pytest
