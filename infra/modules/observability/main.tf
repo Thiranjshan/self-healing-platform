@@ -107,6 +107,28 @@ resource "aws_cloudwatch_dashboard" "main" {
   })
 }
 
+resource "aws_cloudwatch_metric_alarm" "queue_age" {
+  alarm_name        = "${var.name}-queue-age"
+  alarm_description = "Orders have waited over 120 seconds for two consecutive minutes"
+
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateAgeOfOldestMessage"
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 2
+  datapoints_to_alarm = 2
+
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 120
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    QueueName = var.queue_name
+  }
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}
+
 output "topic_arn" {
   value = aws_sns_topic.alerts.arn
 }
