@@ -142,14 +142,113 @@ resource "aws_sfn_state_machine" "incident" {
         }
         ResultSelector = { "data.$" = "$.Payload" }
         ResultPath     = "$.after"
-        Next           = "Report"
+        Next           = "CheckRecovery"
+      }
+      CheckRecovery = {
+        Type = "Choice"
+        Choices = [{
+          And = [
+            {
+              Variable  = "$.after.data.services.worker.running"
+              IsPresent = true
+            },
+            {
+              Variable  = "$.after.data.services.worker.desired"
+              IsPresent = true
+            },
+            {
+              Variable  = "$.after.data.services.worker.rollout"
+              IsPresent = true
+            },
+            {
+              Variable  = "$.after.data.queues.orders.visible"
+              IsPresent = true
+            },
+            {
+              Variable  = "$.after.data.queues.orders.in_flight"
+              IsPresent = true
+            },
+            {
+              Variable  = "$.after.data.queues.dlq.visible"
+              IsPresent = true
+            },
+            {
+              Variable  = "$.after.data.queues.dlq.in_flight"
+              IsPresent = true
+            },
+            {
+              Variable          = "$.after.data.services.worker.running"
+              NumericEqualsPath = "$.after.data.services.worker.desired"
+            },
+            {
+              Variable     = "$.after.data.services.worker.rollout"
+              StringEquals = "COMPLETED"
+            },
+            {
+              Variable      = "$.after.data.queues.orders.visible"
+              NumericEquals = 0
+            },
+            {
+              Variable      = "$.after.data.queues.orders.in_flight"
+              NumericEquals = 0
+            },
+            {
+              Variable      = "$.after.data.queues.dlq.visible"
+              NumericEquals = 0
+            },
+            {
+              Variable      = "$.after.data.queues.dlq.in_flight"
+              NumericEquals = 0
+            },
+            {
+              Or = [
+                {
+                  And = [
+                    {
+                      Variable     = "$.diagnosis.result.action"
+                      StringEquals = "scale_worker"
+                    },
+                    {
+                      Variable      = "$.after.data.services.worker.desired"
+                      NumericEquals = 1
+                    }
+                  ]
+                },
+                {
+                  And = [
+                    {
+                      Variable     = "$.diagnosis.result.action"
+                      StringEquals = "scale_worker_to_two"
+                    },
+                    {
+                      Variable      = "$.after.data.services.worker.desired"
+                      NumericEquals = 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+          Next = "Report"
+        }]
+        Default = "RecoveryNotConfirmed"
+      }
+
+      RecoveryNotConfirmed = {
+        Type     = "Task"
+        Resource = "arn:aws:states:::sns:publish"
+        Parameters = {
+          TopicArn    = var.topic_arn
+          "Message.$" = "States.Format('RECOVERY NOT CONFIRMED | {} | Action: {} | Manual review required. Evidence: {}', $.alarm, $.diagnosis.result.action, States.JsonToString($.after.data))"
+        }
+        End = true
       }
       Report = {
         Type     = "Task"
         Resource = "arn:aws:states:::sns:publish"
         Parameters = {
           TopicArn = var.topic_arn
-        "Message.$" = "States.Format('ACTION APPLIED: {} | {} | Evidence after 60s: {}', $.diagnosis.result.action, $.alarm, States.JsonToString($.after.data))" }
+        "Message.$" = "States.Format('RECOVERY CHECK PASSED | {} | Action: {} | Worker at approved count and queues empty at verification. Evidence: {}', $.alarm, $.diagnosis.result.action, States.JsonToString($.after.data))" }
         End = true
       }
       NotApproved = {
