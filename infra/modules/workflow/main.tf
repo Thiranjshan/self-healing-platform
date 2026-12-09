@@ -117,7 +117,7 @@ resource "aws_sfn_state_machine" "incident" {
         Choices = [{
           Variable      = "$.approval.approved"
           BooleanEquals = true
-          Next          = "Fix"
+          Next          = "RecheckEvidence"
         }]
         Default = "NotApproved"
       }
@@ -148,9 +148,8 @@ resource "aws_sfn_state_machine" "incident" {
         Type     = "Task"
         Resource = "arn:aws:states:::sns:publish"
         Parameters = {
-          TopicArn    = var.topic_arn
-          "Message.$" = "States.Format('FIX APPLIED: worker scaled to 1 | {} | Evidence after 60s: {}', $.alarm, States.JsonToString($.after.data))"
-        }
+          TopicArn = var.topic_arn
+        "Message.$" = "States.Format('ACTION APPLIED: {} | {} | Evidence after 60s: {}', $.diagnosis.result.action, $.alarm, States.JsonToString($.after.data))" }
         End = true
       }
       NotApproved = {
@@ -161,6 +160,88 @@ resource "aws_sfn_state_machine" "incident" {
           "Message.$" = "States.Format('NOT APPLIED (rejected or timed out) | {} | Cause: {}', $.alarm, $.diagnosis.result.cause)"
         }
         End = true
+
+        RecheckEvidence = {
+          Type     = "Task"
+          Resource = "arn:aws:states:::lambda:invoke"
+          Parameters = {
+            FunctionName = aws_lambda_function.collect.arn
+            Payload      = { "alarm.$" = "$.alarm" }
+          }
+          ResultSelector = { "data.$" = "$.Payload" }
+          ResultPath     = "$.recheck"
+          Next           = "RecheckDiagnosis"
+        }
+
+        RecheckDiagnosis = {
+          Type     = "Task"
+          Resource = "arn:aws:states:::lambda:invoke"
+          Parameters = {
+            FunctionName = aws_lambda_function.diagnose.arn
+            Payload = {
+              "alarm.$"    = "$.alarm"
+              "evidence.$" = "$.recheck.data"
+            }
+          }
+          ResultSelector = { "result.$" = "$.Payload" }
+          ResultPath     = "$.current_diagnosis"
+          Next           = "SelectFix"
+        }
+
+        SelectFix = {
+          Type = "Choice"
+          Choices = [
+            {
+              And = [
+                {
+                  Variable         = "$.current_diagnosis.result.action"
+                  StringEqualsPath = "$.diagnosis.result.action"
+                },
+                {
+                  Variable     = "$.current_diagnosis.result.action"
+                  StringEquals = "scale_worker"
+                }
+              ]
+              Next = "Fix"
+            },
+            {
+              And = [
+                {
+                  Variable         = "$.current_diagnosis.result.action"
+                  StringEqualsPath = "$.diagnosis.result.action"
+                },
+                {
+                  Variable     = "$.current_diagnosis.result.action"
+                  StringEquals = "scale_worker_to_two"
+                }
+              ]
+              Next = "ScaleWorkerToTwo"
+            }
+          ]
+          Default = "ActionNoLongerApplicable"
+        }
+
+        ScaleWorkerToTwo = {
+          Type     = "Task"
+          Resource = "arn:aws:states:::aws-sdk:ecs:updateService"
+          Parameters = {
+            Cluster      = var.name
+            Service      = "worker"
+            DesiredCount = 2
+          }
+          ResultPath = null
+          Next       = "WaitForRecovery"
+        }
+
+        ActionNoLongerApplicable = {
+          Type     = "Task"
+          Resource = "arn:aws:states:::sns:publish"
+          Parameters = {
+            TopicArn    = var.topic_arn
+            "Message.$" = "States.Format('ACTION SKIPPED | {} | Approved action: {} | Current diagnosis: {} | {}', $.alarm, $.diagnosis.result.action, $.current_diagnosis.result.cause, $.current_diagnosis.result.explanation)"
+          }
+          End = true
+        }
       }
       Notify = {
         Type     = "Task"

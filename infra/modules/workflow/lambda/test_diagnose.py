@@ -71,3 +71,28 @@ def test_unavailable_queue_age_is_not_delay_evidence():
         {"collect_error": "AccessDenied"},
     ):
         assert diagnose(delayed_orders(age))["cause"] == "unknown"
+
+def slow_worker_evidence(count):
+    return ev(
+        services={
+            "worker": {
+                "running": count,
+                "desired": count,
+                "rollout": "COMPLETED",
+            }
+        },
+        queues={"orders": {"visible": 50}, "dlq": {"visible": 0}},
+        queue_age={"available": True, "seconds": 180},
+    )
+
+
+def test_delayed_worker_proposes_two_with_approval():
+    result = diagnose(slow_worker_evidence(1))
+    assert result["action"] == "scale_worker_to_two"
+    assert result["needs_approval"] is True
+
+
+def test_delayed_worker_already_at_two_escalates():
+    result = diagnose(slow_worker_evidence(2))
+    assert result["action"] == "escalate"
+    assert result["needs_approval"] is False
