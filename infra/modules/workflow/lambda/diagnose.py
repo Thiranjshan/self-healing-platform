@@ -21,6 +21,8 @@ def diagnose(evidence):
     backlog = queues.get("orders", {}).get("visible", 0)
     worker_errors = as_list(evidence.get("worker_errors"))
     denied = [l for l in as_list(evidence.get("api_errors")) if "AccessDenied" in l]
+    age = evidence.get("queue_age", {})
+
 
     if dlq_visible > 0:
         return result("poison_messages", "high", "escalate", False,
@@ -38,9 +40,28 @@ def diagnose(evidence):
     if denied:
         return result("access_denied", "high", "escalate", False,
                       f"permission problem: {denied[0]}")
+    
+    if (
+        age.get("available") is True
+        and age["seconds"] > 120
+        and backlog > 0
+        and worker.get("desired", 0) > 0
+        and worker.get("running", 0) >= worker.get("desired", 0)
+    ):
+        return result(
+            "worker_processing_delayed",
+            "medium",
+            "escalate",
+            False,
+            f"oldest queued order is {age['seconds']:.0f}s old, "
+            f"{backlog} orders are waiting, and "
+            f"{worker['running']} worker task(s) are running",
+        )
 
     return result("unknown", "low", "escalate", False, "no rule matched")
 
 
 def handler(event, context):
     return diagnose(event["evidence"])
+
+    

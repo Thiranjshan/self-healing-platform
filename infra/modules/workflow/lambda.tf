@@ -52,6 +52,11 @@ resource "aws_iam_role_policy" "collect" {
         Effect   = "Allow"
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "${aws_cloudwatch_log_group.collect.arn}:*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "cloudwatch:GetMetricStatistics"
+        Resource = "*"
       }
     ]
   })

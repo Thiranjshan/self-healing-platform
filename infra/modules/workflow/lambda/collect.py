@@ -1,11 +1,14 @@
 import os
 import time
-
 import boto3
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
+
 
 ecs = boto3.client("ecs")
 sqs = boto3.client("sqs")
 logs = boto3.client("logs")
+cloudwatch = boto3.client("cloudwatch")
 
 CLUSTER = os.environ["CLUSTER"]
 LOG_GROUPS = {
@@ -57,7 +60,7 @@ def errors(group):
 
 def handler(event, context):
     result = {"alarm": event.get("alarm")}
-    checks = {"services": services, "queues": queues}
+    checks = {"services": services, "queues": queues,"queue_age": queue_age}
     for key, group in LOG_GROUPS.items():
         checks[key] = lambda g=group: errors(g)
 
@@ -67,3 +70,31 @@ def handler(event, context):
         except Exception as e:  # one failed check must not stop the others
             result[key] = {"collect_error": str(e)[:200]}
     return result
+
+def queue_age():
+    now = datetime.now(timezone.utc)
+    queue_name = urlparse(QUEUES["orders"]).path.rstrip("/").split("/")[-1]
+
+    response = cloudwatch.get_metric_statistics(
+        Namespace="AWS/SQS",
+        MetricName="ApproximateAgeOfOldestMessage",
+        Dimensions=[{"Name": "QueueName", "Value": queue_name}],
+        StartTime=now - timedelta(minutes=5),
+        EndTime=now,
+        Period=60,
+        Statistics=["Maximum"],
+    )
+
+    points = response["Datapoints"]
+    if not points:
+        return {"available": False, "reason": "no recent datapoints"}
+
+    latest = max(points, key=lambda point: point["Timestamp"])
+    if (now - latest["Timestamp"]).total_seconds() > 180:
+        return {"available": False, "reason": "latest datapoint is stale"}
+
+    return {
+        "available": True,
+        "seconds": latest["Maximum"],
+        "timestamp": latest["Timestamp"].isoformat(),
+    }
