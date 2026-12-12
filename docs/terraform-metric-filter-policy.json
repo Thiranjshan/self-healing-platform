@@ -1,0 +1,10 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["logs:PutMetricFilter", "logs:DescribeMetricFilters", "logs:DeleteMetricFilter"],
+      "Resource": "arn:aws:logs:ap-southeast-2:211902758103:log-group:/ecs/shp-dev-worker:*"
+    }
+  ]
+}
