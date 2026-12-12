@@ -1,4 +1,4 @@
-name: Deploy dev API
+name: Deploy dev services
 
 on:
   workflow_dispatch:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-shp-dev-api
+  group: deploy-shp-dev-services
   cancel-in-progress: false
 
 env:
@@ -35,7 +35,9 @@ env:
 
 jobs:
   deploy:
-    name: Deploy reviewed image
+    name: Deploy reviewed API image
+    outputs:
+      image_uri: ${{ steps.image.outputs.uri }}
     runs-on: ubuntu-latest
 
     steps:
@@ -119,5 +121,69 @@ jobs:
 
           if [[ "$actual" != "$EXPECTED" ]]; then
             echo "::error::API stabilized on $actual. Expected $EXPECTED."
+            exit 1
+          fi
+
+  deploy-worker:
+    name: Deploy reviewed worker image
+    needs: deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+          allowed-account-ids: "211902758103"
+
+      - name: Read the current worker task definition
+        run: |
+          current=$(aws ecs describe-services \
+            --cluster "$CLUSTER" \
+            --services worker \
+            --query 'services[0].taskDefinition' \
+            --output text)
+
+          aws ecs describe-task-definition \
+            --task-definition "$current" \
+            --query taskDefinition \
+            > "$RUNNER_TEMP/worker-task.json"
+
+          echo "Starting revision: $current" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set the worker container image
+        id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: ${{ runner.temp }}/worker-task.json
+          container-name: worker
+          image: ${{ needs.deploy.outputs.image_uri }}
+
+      - name: Register and deploy the new worker revision
+        id: rollout
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          cluster: ${{ env.CLUSTER }}
+          service: worker
+          wait-for-service-stability: true
+
+      - name: Verify which worker revision is serving
+        env:
+          EXPECTED: ${{ steps.rollout.outputs.task-definition-arn }}
+        run: |
+          actual=$(aws ecs describe-services \
+            --cluster "$CLUSTER" \
+            --services worker \
+            --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition | [0]' \
+            --output text)
+
+          echo "Requested revision: $EXPECTED" >> "$GITHUB_STEP_SUMMARY"
+          echo "Serving revision: $actual" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "::error::Worker stabilized on $actual. Expected $EXPECTED."
             exit 1
           fi

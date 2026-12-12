@@ -1,30 +1,34 @@
 from diagnose import diagnose
+from datetime import datetime, timezone
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
 
 OK = {
     "services": {"worker": {"running": 1, "desired": 1}},
-    "queues": {"orders": {"visible": 0}, "dlq": {"visible": 0}},
+    "queues": {"orders": {"visible": 0, "in_flight": 0}, "dlq": {"visible": 0, "in_flight": 0}},
     "api_errors": [],
     "worker_errors": [],
 }
 
 
 def ev(**changes):
-    return {**OK, **changes}
+    return {**OK, "collected_at": now(), **changes}
 
 
 def test_dlq():
-    e = ev(queues={"orders": {"visible": 0}, "dlq": {"visible": 2}})
+    e = ev(queues={"orders": {"visible": 0, "in_flight": 0}, "dlq": {"visible": 2}})
     assert diagnose(e)["cause"] == "poison_messages"
 
 
 def test_worker_zero_with_backlog():
-    e = ev(services={"worker": {"running": 0, "desired": 0}},
-           queues={"orders": {"visible": 5}, "dlq": {"visible": 0}})
+    e = ev(services={"worker": {"running": 0, "desired": 0, "rollout": "COMPLETED"}},
+           queues={"orders": {"visible": 5, "in_flight": 0}, "dlq": {"visible": 0, "in_flight": 0}})
     assert diagnose(e)["cause"] == "worker_scaled_to_zero"
 
 
 def test_worker_zero_without_backlog_is_unknown():
-    e = ev(services={"worker": {"running": 0, "desired": 0}})
+    e = ev(services={"worker": {"running": 0, "desired": 0, "rollout": "COMPLETED"}})
     assert diagnose(e)["cause"] == "unknown"
 
 
@@ -47,8 +51,8 @@ def test_failed_collection_is_not_evidence():
 
 def delayed_orders(age):
     return ev(
-        queues={"orders": {"visible": 5}, "dlq": {"visible": 0}},
-        queue_age=age,
+        queues={"orders": {"visible": 5, "in_flight": 0}, "dlq": {"visible": 0, "in_flight": 0}},
+        queue_age={**age, "timestamp": now()},
     )
 
 
@@ -81,8 +85,8 @@ def slow_worker_evidence(count):
                 "rollout": "COMPLETED",
             }
         },
-        queues={"orders": {"visible": 50}, "dlq": {"visible": 0}},
-        queue_age={"available": True, "seconds": 180},
+        queues={"orders": {"visible": 50, "in_flight": 0}, "dlq": {"visible": 0, "in_flight": 0}},
+        queue_age={"available": True, "seconds": 180, "timestamp": now()},
     )
 
 

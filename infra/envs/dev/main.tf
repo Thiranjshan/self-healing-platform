@@ -54,6 +54,7 @@ module "observability" {
   dlq_name       = module.orders_queue.dlq_name
   alb_arn_suffix = module.alb.arn_suffix
   cluster_name   = "shp-dev"
+  depends_on     = [module.ecs]
 }
 
 module "workflow" {

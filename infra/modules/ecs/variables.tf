@@ -13,3 +13,8 @@ variable "worker_desired_count" {
   type    = number
   default = 1
 }
+
+variable "assign_public_ip" {
+  type    = bool
+  default = true
+}

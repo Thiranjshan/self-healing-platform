@@ -24,7 +24,8 @@ def services():
         s["serviceName"]: {
             "running": s["runningCount"],
             "desired": s["desiredCount"],
-            "rollout": s["deployments"][0].get("rolloutState"),
+            "rollout": next((d.get("rolloutState") for d in s["deployments"]
+                             if d.get("status") == "PRIMARY"), None),
             "events": [e["message"][:200] for e in s["events"][:3]],
         }
         for s in resp["services"]
@@ -52,14 +53,14 @@ def errors(group):
     resp = logs.filter_log_events(
         logGroupName=group,
         startTime=int((time.time() - 900) * 1000),  # last 15 minutes
-        filterPattern="?ERROR ?Exception ?AccessDenied",
+        filterPattern='?ERROR ?Exception ?AccessDenied ?FATAL',
         limit=10,
     )
     return [e["message"].strip()[:300] for e in resp["events"]]
 
 
 def handler(event, context):
-    result = {"alarm": event.get("alarm")}
+    result = {"alarm": event.get("alarm"), "collected_at": datetime.now(timezone.utc).isoformat()}
     checks = {"services": services, "queues": queues,"queue_age": queue_age}
     for key, group in LOG_GROUPS.items():
         checks[key] = lambda g=group: errors(g)

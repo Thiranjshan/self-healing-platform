@@ -45,13 +45,13 @@ resource "aws_ecs_service" "worker" {
   launch_type     = "FARGATE"
 
   lifecycle {
-    ignore_changes = [desired_count]
+    ignore_changes = [desired_count, task_definition]
   }
 
   network_configuration {
     subnets          = var.subnet_ids
     security_groups  = [var.security_group_id]
-    assign_public_ip = true
+    assign_public_ip = var.assign_public_ip
   }
 
   deployment_circuit_breaker {

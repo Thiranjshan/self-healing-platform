@@ -8,3 +8,4 @@ diagnose.zip
 approval.zip
 __pycache__/
 .pytest_cache/
+*.local.json

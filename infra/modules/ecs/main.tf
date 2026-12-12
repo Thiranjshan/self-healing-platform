@@ -51,7 +51,7 @@ resource "aws_ecs_service" "api" {
   network_configuration {
     subnets          = var.subnet_ids
     security_groups  = [var.security_group_id]
-    assign_public_ip = true # needed to reach ECR without NAT
+    assign_public_ip = var.assign_public_ip # needed to reach ECR without NAT
   }
 
   load_balancer {
