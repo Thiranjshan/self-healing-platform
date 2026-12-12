@@ -25,9 +25,11 @@ resource "aws_db_instance" "this" {
   vpc_security_group_ids = [var.security_group_id]
   publicly_accessible    = false
 
-  multi_az                = false # dev: single copy saves credits
-  backup_retention_period = 1
-  skip_final_snapshot     = true # dev only: data is lost on destroy
+  multi_az                  = false # dev: single copy saves credits
+  backup_retention_period   = var.backup_retention_days
+  skip_final_snapshot       = !var.protect_data
+  deletion_protection       = var.protect_data
+  final_snapshot_identifier = var.protect_data ? "${var.name}-final" : null
 }
 
 output "address" {
@@ -36,4 +38,12 @@ output "address" {
 
 output "secret_arn" {
   value = aws_db_instance.this.master_user_secret[0].secret_arn
+}
+variable "backup_retention_days" {
+  type    = number
+  default = 1
+}
+variable "protect_data" {
+  type    = bool
+  default = false
 }

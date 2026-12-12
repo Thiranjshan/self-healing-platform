@@ -23,6 +23,18 @@ def diagnose(evidence):
     denied = [l for l in as_list(evidence.get("api_errors")) if "AccessDenied" in l]
     age = evidence.get("queue_age", {})
 
+    database_errors = [
+        message for message in worker_errors + as_list(evidence.get("api_errors"))
+        if any(marker in message.lower() for marker in (
+            "too many connections", "remaining connection slots are reserved",
+            "too many clients already",
+        ))
+    ]
+    if database_errors:
+        return result("database_connections_exhausted", "high", "escalate", False,
+                      "Database connection limit reached; inspect sessions and connection "
+                      "pooling before scaling workers. Evidence: " + database_errors[0])
+
 
     if dlq_visible > 0:
         return result("poison_messages", "high", "escalate", False,
@@ -40,7 +52,7 @@ def diagnose(evidence):
     if denied:
         return result("access_denied", "high", "escalate", False,
                       f"permission problem: {denied[0]}")
-    
+
     if (
         age.get("available") is True
         and age["seconds"] > 120
@@ -83,6 +95,28 @@ def diagnose(evidence):
 
 
 def handler(event, context):
+    if event.get("mode") == "verify":
+        return verify_recovery(event["evidence"], event["action"], event.get("previous", {}))
     return diagnose(event["evidence"])
 
-    
+
+def verify_recovery(evidence, action, previous):
+    """Require two consecutive healthy observations; stop after ten polls."""
+    expected = {"scale_worker": 1, "scale_worker_to_two": 2}.get(action)
+    worker = evidence.get("services", {}).get("worker", {})
+    queues = evidence.get("queues", {})
+    healthy = (
+        expected is not None
+        and worker.get("desired") == expected
+        and worker.get("running") == expected
+        and worker.get("rollout") == "COMPLETED"
+        and all(queues.get(queue, {}).get(field) == 0
+                for queue in ("orders", "dlq") for field in ("visible", "in_flight"))
+    )
+    attempts = previous.get("attempts", 0) + 1
+    consecutive = previous.get("consecutive", 0) + 1 if healthy else 0
+    return {
+        "attempts": attempts,
+        "consecutive": consecutive,
+        "status": "recovered" if consecutive >= 2 else "exhausted" if attempts >= 10 else "waiting",
+    }

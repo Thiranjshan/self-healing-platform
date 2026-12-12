@@ -28,7 +28,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-    
+
       - name: Check application Python syntax
         working-directory: .
         run: python -m compileall -q app/api
@@ -36,8 +36,12 @@ jobs:
       - name: Install pytest
         run: python -m pip install pytest
 
+      - name: Test local investigator guardrails
+        working-directory: .
+        run: python -m pytest -v agents
+
       - name: Run diagnosis tests
-        run: python -m pytest -v test_diagnose.py
+        run: python -m pytest -v
 
   aws-identity:
     name: Build and push API image
@@ -111,6 +115,12 @@ jobs:
 
       - name: Validate dev
         run: terraform -chdir=infra/envs/dev validate
+      - name: Initialize prod for validation only
+        run: terraform -chdir=infra/envs/prod init -backend=false -input=false
+
+      - name: Validate prod
+        run: terraform -chdir=infra/envs/prod validate
+
   terraform-plan:
     name: Plan dev infrastructure
     needs: [diagnosis, terraform]
@@ -149,7 +159,7 @@ jobs:
 
       - name: Plan dev infrastructure
         run: terraform -chdir=infra/envs/dev plan -input=false -lock-timeout=5m -no-color
-    
+
   terraform-apply:
     name: Apply dev infrastructure
     needs: [diagnosis, terraform, aws-identity]
@@ -197,7 +207,7 @@ jobs:
             -lock-timeout=5m \
             "$RUNNER_TEMP/dev.tfplan"
   deploy-api:
-    name: Deploy dev API
+    name: Deploy dev services
     needs: [aws-identity, terraform-apply]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy-api.yml

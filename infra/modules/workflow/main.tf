@@ -43,8 +43,9 @@ resource "aws_sfn_state_machine" "incident" {
   role_arn = aws_iam_role.sfn.arn
 
   definition = jsonencode({
-    Comment = "Incident workflow"
-    StartAt = "Collect"
+    Comment        = "Incident workflow"
+    StartAt        = "Collect"
+    TimeoutSeconds = 2400
     States = {
       Collect = {
         Type = "Pass"
@@ -126,7 +127,7 @@ resource "aws_sfn_state_machine" "incident" {
         Resource   = "arn:aws:states:::aws-sdk:ecs:updateService"
         Parameters = { Cluster = var.name, Service = "worker", DesiredCount = 1 }
         ResultPath = null
-        Next       = "WaitForRecovery"
+        Next       = "InitializeRecovery"
       }
       WaitForRecovery = {
         Type    = "Wait"
@@ -145,95 +146,39 @@ resource "aws_sfn_state_machine" "incident" {
         Next           = "CheckRecovery"
       }
       CheckRecovery = {
-        Type = "Choice"
-        Choices = [{
-          And = [
-            {
-              Variable  = "$.after.data.services.worker.running"
-              IsPresent = true
-            },
-            {
-              Variable  = "$.after.data.services.worker.desired"
-              IsPresent = true
-            },
-            {
-              Variable  = "$.after.data.services.worker.rollout"
-              IsPresent = true
-            },
-            {
-              Variable  = "$.after.data.queues.orders.visible"
-              IsPresent = true
-            },
-            {
-              Variable  = "$.after.data.queues.orders.in_flight"
-              IsPresent = true
-            },
-            {
-              Variable  = "$.after.data.queues.dlq.visible"
-              IsPresent = true
-            },
-            {
-              Variable  = "$.after.data.queues.dlq.in_flight"
-              IsPresent = true
-            },
-            {
-              Variable          = "$.after.data.services.worker.running"
-              NumericEqualsPath = "$.after.data.services.worker.desired"
-            },
-            {
-              Variable     = "$.after.data.services.worker.rollout"
-              StringEquals = "COMPLETED"
-            },
-            {
-              Variable      = "$.after.data.queues.orders.visible"
-              NumericEquals = 0
-            },
-            {
-              Variable      = "$.after.data.queues.orders.in_flight"
-              NumericEquals = 0
-            },
-            {
-              Variable      = "$.after.data.queues.dlq.visible"
-              NumericEquals = 0
-            },
-            {
-              Variable      = "$.after.data.queues.dlq.in_flight"
-              NumericEquals = 0
-            },
-            {
-              Or = [
-                {
-                  And = [
-                    {
-                      Variable     = "$.diagnosis.result.action"
-                      StringEquals = "scale_worker"
-                    },
-                    {
-                      Variable      = "$.after.data.services.worker.desired"
-                      NumericEquals = 1
-                    }
-                  ]
-                },
-                {
-                  And = [
-                    {
-                      Variable     = "$.diagnosis.result.action"
-                      StringEquals = "scale_worker_to_two"
-                    },
-                    {
-                      Variable      = "$.after.data.services.worker.desired"
-                      NumericEquals = 2
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-          Next = "Report"
-        }]
-        Default = "RecoveryNotConfirmed"
+        Type     = "Task"
+        Resource = "arn:aws:states:::lambda:invoke"
+        Parameters = {
+          FunctionName = aws_lambda_function.diagnose.arn
+          Payload = {
+            mode         = "verify"
+            "evidence.$" = "$.after.data"
+            "action.$"   = "$.diagnosis.result.action"
+            "previous.$" = "$.recovery"
+          }
+        }
+        ResultSelector = {
+          "status.$"      = "$.Payload.status"
+          "attempts.$"    = "$.Payload.attempts"
+          "consecutive.$" = "$.Payload.consecutive"
+        }
+        ResultPath = "$.recovery"
+        Next       = "RecoveryDecision"
       }
-
+      RecoveryDecision = {
+        Type = "Choice"
+        Choices = [
+          { Variable = "$.recovery.status", StringEquals = "recovered", Next = "Report" },
+          { Variable = "$.recovery.status", StringEquals = "exhausted", Next = "RecoveryNotConfirmed" }
+        ]
+        Default = "WaitForRecovery"
+      }
+      InitializeRecovery = {
+        Type       = "Pass"
+        Result     = { attempts = 0, consecutive = 0 }
+        ResultPath = "$.recovery"
+        Next       = "WaitForRecovery"
+      }
       RecoveryNotConfirmed = {
         Type     = "Task"
         Resource = "arn:aws:states:::sns:publish"
@@ -248,7 +193,7 @@ resource "aws_sfn_state_machine" "incident" {
         Resource = "arn:aws:states:::sns:publish"
         Parameters = {
           TopicArn = var.topic_arn
-        "Message.$" = "States.Format('RECOVERY CHECK PASSED | {} | Action: {} | Worker at approved count and queues empty at verification. Evidence: {}', $.alarm, $.diagnosis.result.action, States.JsonToString($.after.data))" }
+        "Message.$" = "States.Format('RECOVERY CHECK PASSED | {} | Action: {} | Worker at approved count and queues empty for two consecutive checks. Evidence: {}', $.alarm, $.diagnosis.result.action, States.JsonToString($.after.data))" }
         End = true
       }
       NotApproved = {
@@ -330,7 +275,7 @@ resource "aws_sfn_state_machine" "incident" {
           DesiredCount = 2
         }
         ResultPath = null
-        Next       = "WaitForRecovery"
+        Next       = "InitializeRecovery"
       }
 
       ActionNoLongerApplicable = {
@@ -362,7 +307,7 @@ resource "aws_cloudwatch_event_rule" "alarm" {
     source        = ["aws.cloudwatch"]
     "detail-type" = ["CloudWatch Alarm State Change"]
     detail = {
-      alarmName = [{ prefix = "${var.name}-" }]
+      alarmName = [for suffix in ["queue-backlog", "queue-age", "dlq-messages", "api-5xx", "database-connections"] : "${var.name}-${suffix}"]
       state     = { value = ["ALARM"] }
     }
   })

@@ -36,9 +36,6 @@ while True:
         MaxNumberOfMessages=5,
         WaitTimeSeconds=20,
     )
-    resp = sqs.receive_message(
-        QueueUrl=QUEUE_URL, MaxNumberOfMessages=5, WaitTimeSeconds=20
-    )
     for msg in resp.get("Messages", []):
         try:
             order = json.loads(msg["Body"])
