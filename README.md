@@ -5,6 +5,10 @@ an ECS worker stores them in PostgreSQL. CloudWatch alarms start a Step Function
 workflow that gathers evidence, applies deterministic diagnosis rules, and requests
 human approval before changing worker capacity.
 
+This project uses deterministic rules only. No AI model, agent, Bedrock, Ollama,
+API key, or model subscription is required. Unknown cases produce a structured
+escalation with a runbook; they never invent or execute a fix.
+
 ```mermaid
 flowchart LR
   Client --> ALB --> API[ECS API]
@@ -19,7 +23,6 @@ flowchart LR
   Fix --> Verify[Two healthy observations]
   Verify --> SNS[Recovery or escalation email]
   Diagnose --> Escalate[Manual investigation]
-  Escalate -. exported evidence .-> Local[Local advisory investigator]
 ```
 
 ## Development
@@ -28,8 +31,8 @@ Use Python 3.13, Terraform 1.10 or newer, AWS CLI v2, Git and Docker.
 
 ```powershell
 python -m pip install pytest
-python -m compileall -q app/api agents infra/modules/workflow/lambda
-python -m pytest -q agents infra/modules/workflow/lambda
+python -m compileall -q app/api infra/modules/workflow/lambda
+python -m pytest -q infra/modules/workflow/lambda
 terraform fmt -check -recursive infra
 terraform -chdir=infra/envs/dev init -backend=false
 terraform -chdir=infra/envs/dev validate

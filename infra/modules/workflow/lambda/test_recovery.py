@@ -1,4 +1,5 @@
 from copy import deepcopy
+from datetime import datetime, timezone
 
 import pytest
 from diagnose import handler, diagnose, verify_recovery
@@ -6,6 +7,7 @@ from diagnose import handler, diagnose, verify_recovery
 
 def healthy(count=1):
     return {
+        "collected_at": datetime.now(timezone.utc).isoformat(),
         "services": {"worker": {"desired": count, "running": count, "rollout": "COMPLETED"}},
         "queues": {name: {"visible": 0, "in_flight": 0} for name in ("orders", "dlq")},
     }

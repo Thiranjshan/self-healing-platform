@@ -60,7 +60,7 @@ def errors(group):
 
 
 def handler(event, context):
-    result = {"alarm": event.get("alarm")}
+    result = {"alarm": event.get("alarm"), "collected_at": datetime.now(timezone.utc).isoformat()}
     checks = {"services": services, "queues": queues,"queue_age": queue_age}
     for key, group in LOG_GROUPS.items():
         checks[key] = lambda g=group: errors(g)

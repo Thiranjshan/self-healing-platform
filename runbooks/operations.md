@@ -23,22 +23,13 @@ Measure alarm-to-diagnosis, approval latency, and fix-to-confirmed-recovery from
 execution history. Keep approval latency separate from automation recovery time.
 Do not publish task tokens, account secrets, customer payloads or raw logs in a demo.
 
-## Local investigator
+## Deterministic investigation
 
-Install Ollama on the operator PC and install a local model appropriate for its
-memory. Run `ollama list` and choose an installed model name. Keep Ollama bound to
-loopback. Export Step Functions output to an ignored local JSON file:
-
-```powershell
-python agents/investigate.py incident.local.json --model YOUR_INSTALLED_MODEL
-```
-
-The client sends only allowlisted counts/rollout values to 127.0.0.1:11434. It has
-no AWS client, shell tools or ability to remediate. Raw logs/tokens are excluded.
-Invalid output, unknown citations, unavailable model or timeout returns escalation.
-Valid citations establish that a fact exists, not that the model's reasoning is
-correct. A human must review the result. It is not yet an automatic Step Functions
-or AgentCore integration. API format: [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md).
+The diagnosis output includes rule_version, cause, confidence, action,
+needs_approval, evidence_paths and a runbook reference. Inspect evidence at those
+paths in the Step Functions execution. Unknown cases escalate with a checklist.
+Rules require complete, fresh evidence before proposing any capacity change.
+No model installation, agent runtime or Bedrock access is required.
 
 ## IAM handoff
 
