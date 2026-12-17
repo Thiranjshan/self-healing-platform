@@ -58,11 +58,12 @@ module "observability" {
 }
 
 module "workflow" {
-  source    = "../../modules/workflow"
-  name      = "shp-dev"
-  topic_arn = module.observability.topic_arn
-  queue_url = module.orders_queue.url
-  queue_arn = module.orders_queue.arn
-  dlq_url   = module.orders_queue.dlq_url
-  dlq_arn   = module.orders_queue.dlq_arn
+  investigator = var.investigator
+  source       = "../../modules/workflow"
+  name         = "shp-dev"
+  topic_arn    = module.observability.topic_arn
+  queue_url    = module.orders_queue.url
+  queue_arn    = module.orders_queue.arn
+  dlq_url      = module.orders_queue.dlq_url
+  dlq_arn      = module.orders_queue.dlq_arn
 }

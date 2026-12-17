@@ -27,7 +27,7 @@ resource "aws_iam_role_policy" "sfn" {
       {
         Effect   = "Allow"
         Action   = "lambda:InvokeFunction"
-        Resource = [aws_lambda_function.collect.arn, aws_lambda_function.diagnose.arn, aws_lambda_function.approval.arn]
+        Resource = concat([aws_lambda_function.collect.arn, aws_lambda_function.diagnose.arn, aws_lambda_function.approval.arn], aws_lambda_function.investigator[*].arn)
       },
       {
         Effect   = "Allow"
@@ -46,7 +46,7 @@ resource "aws_sfn_state_machine" "incident" {
     Comment        = "Incident workflow"
     StartAt        = "Collect"
     TimeoutSeconds = 2400
-    States = {
+    States = merge({
       Collect = {
         Type = "Pass"
         Parameters = {
@@ -87,7 +87,7 @@ resource "aws_sfn_state_machine" "incident" {
           BooleanEquals = true
           Next          = "Approve"
         }]
-        Default = "Notify"
+        Default = var.investigator == null ? "Notify" : "CheckInvestigation"
       }
       Approve = {
         Type           = "Task"
@@ -296,7 +296,7 @@ resource "aws_sfn_state_machine" "incident" {
         }
         End = true
       }
-    }
+    }, local.investigation_states)
   })
 }
 

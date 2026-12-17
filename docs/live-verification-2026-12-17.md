@@ -54,8 +54,21 @@ completed. Cleanup is confirmed. The CLI services-stable waiter returned earlier
 than rollout completion because it checks deployment count and task counts;
 rolloutState was explicitly checked afterward.
 
+## Synthetic database alarm routing
+
+A synthetic PostgreSQL connection-limit error was written to a dedicated worker
+log stream. The database-connections alarm observed value 1 at 04:16:00 UTC and
+entered ALARM at 04:17:37 UTC. Execution
+`b9a0c047-d982-b931-42c6-4329beb55e75_66128594-f0a6-6463-453a-77098e8833fb`
+completed SUCCEEDED. Its Notify input contained cause
+`database_connections_exhausted`, confidence high, action escalate and
+needs_approval false, with evidence paths worker_errors and api_errors.
+The rule instructed inspection of sessions/pooling and did not add workers.
+This proves log-filter, alarm, workflow and diagnosis routing; it does not prove
+recovery from real database exhaustion. No real connection exhaustion was induced.
+
 ## Still to verify
 
-Database alarm routing, workflow-failure notification,
+External Gemini advice, workflow-failure notification,
 and approval rejection/timeout paths for this release remain unverified. Production
 configuration is not deployed, and production readiness is not claimed.

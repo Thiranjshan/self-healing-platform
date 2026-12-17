@@ -7,10 +7,12 @@ Updated 2026-12-17. This file separates implementation from live verification.
 - Failure catalogue: database error alarm/rule and bounded recovery added. Unit
   tests pass locally. Live zero-worker approval/recovery and replay of 33 failed
   orders passed. Scale-to-two recovery and restoration to one normal-speed worker
-  also passed. Database alarm and workflow-failure notification tests remain pending.
-- Investigation: deterministic rules replace the model/agent phase at the user's
-  request. No model dependency remains. Rules cite evidence paths, enforce freshness,
-  prioritize database/IAM/deployment faults, and escalate unknown cases.
+  also passed. Synthetic database log → alarm → diagnosis → escalation passed.
+  Workflow-failure notification testing remains pending.
+- Investigation: optional Gemini API advisor implemented with an allowlist of
+  exported facts, evidence citations, bounded calls and no remediation permissions.
+  Disabled until its secret ARN and model are configured. Live Gemini verification
+  is pending a securely stored API key. Deterministic rules remain authoritative.
 - Hardening: existing encrypted state/storage, private RDS, limited task IAM and
   one-day backups; workflow failure alarms added. An undeployed production configuration now includes private ECS/endpoints, mandatory
   HTTPS, seven-day backups, deletion protection and CloudTrail. Live production
