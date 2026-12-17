@@ -1,11 +1,12 @@
 # Completion status
 
-Updated 2026-12-12. This file separates implementation from live verification.
+Updated 2026-12-17. This file separates implementation from live verification.
 
-- CI/CD: API previously deployed successfully. Worker deployment and shared digest
-  are implemented on this branch; merge/deployment and worker IAM verification pending.
+- CI/CD: rule-based release merged in PR #12. Operator confirmed infrastructure,
+  API and worker deployment jobs green, both services running, and healthy HTTP response.
 - Failure catalogue: database error alarm/rule and bounded recovery added. Unit
-  tests pass locally; live alarm, scale-to-two and new recovery tests pending.
+  tests pass locally. Live zero-worker approval/recovery and replay of 33 failed
+  orders passed. Database alarm and scale-to-two live tests remain pending.
 - Investigation: deterministic rules replace the model/agent phase at the user's
   request. No model dependency remains. Rules cite evidence paths, enforce freshness,
   prioritize database/IAM/deployment faults, and escalate unknown cases.
@@ -14,8 +15,9 @@ Updated 2026-12-12. This file separates implementation from live verification.
   HTTPS, seven-day backups, deletion protection and CloudTrail. Live production
   verification, IAM admin-permission reduction and the deferred vulnerability gate
   remain open. No domain is available for HTTPS.
-- Showcase: architecture, failure catalogue and operator runbook written. Recorded
-  live demo and measured recovery timings pending.
+- Showcase: architecture, failure catalogue and operator runbook written. Live
+  recovery evidence and alarm-to-confirmation timing recorded in
+  [the verification report](live-verification-2026-12-17.md). Recorded video remains pending.
 
 Do not describe this project as fully complete or production-ready until these
 items have evidence. Do not deploy a second environment or paid network endpoints

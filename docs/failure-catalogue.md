@@ -2,7 +2,7 @@
 
 | Failure | Detection / diagnosis | Response | Validation |
 |---|---|---|---|
-| Worker scaled to zero | Backlog alarm; desired=0 and visible messages | Approval, fresh recheck, desired=1 | Diagnosis unit test; live approval previously demonstrated |
+| Worker scaled to zero | Backlog alarm; desired=0 and visible messages | Approval, fresh recheck, desired=1 | Unit tests and live recovery confirmed 2026-12-17; see verification report |
 | Slow worker | Queue-age alarm; age>120s and backlog | Approve 1→2 only when rollout completed and errors absent; otherwise escalate | Diagnosis and recovery unit tests; new scale-to-two live test pending |
 | Bad release | ECS startup failure and circuit breaker | ECS rolls back; CI detects unexpected serving revision | Missing-image and Python syntax fault previously demonstrated |
 | Database connection exhaustion | Worker log metric filter and explicit PostgreSQL connection-limit errors | Escalate; inspect sessions/pooling, do not add DB clients by scaling workers | Three error variants and scale-suppression tests; live alarm test pending |
