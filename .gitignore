@@ -6,6 +6,7 @@ backend.hcl
 collect.zip
 diagnose.zip
 approval.zip
+investigator.zip
 __pycache__/
 .pytest_cache/
 *.local.json

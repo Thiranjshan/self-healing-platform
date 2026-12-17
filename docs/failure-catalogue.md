@@ -2,15 +2,15 @@
 
 | Failure | Detection / diagnosis | Response | Validation |
 |---|---|---|---|
-| Worker scaled to zero | Backlog alarm; desired=0 and visible messages | Approval, fresh recheck, desired=1 | Diagnosis unit test; live approval previously demonstrated |
-| Slow worker | Queue-age alarm; age>120s and backlog | Approve 1→2 only when rollout completed and errors absent; otherwise escalate | Diagnosis and recovery unit tests; new scale-to-two live test pending |
+| Worker scaled to zero | Backlog alarm; desired=0 and visible messages | Approval, fresh recheck, desired=1 | Unit tests and live recovery confirmed 2026-12-17; see verification report |
+| Slow worker | Queue-age alarm; age>120s and backlog | Approve 1→2 only when rollout completed and errors absent; otherwise escalate | Live recovery and cleanup confirmed 2026-12-17; diagnosis/recovery unit tests |
 | Bad release | ECS startup failure and circuit breaker | ECS rolls back; CI detects unexpected serving revision | Missing-image and Python syntax fault previously demonstrated |
-| Database connection exhaustion | Worker log metric filter and explicit PostgreSQL connection-limit errors | Escalate; inspect sessions/pooling, do not add DB clients by scaling workers | Three error variants and scale-suppression tests; live alarm test pending |
+| Database connection exhaustion | Worker log metric filter and explicit PostgreSQL connection-limit errors | Escalate; inspect sessions/pooling, do not add DB clients by scaling workers | Three error variants and scale-suppression tests; synthetic live alarm/diagnosis passed on Dec 17 |
 | Poison message | DLQ alarm; visible DLQ message | Investigate payload/consumer; controlled redrive after fix | Diagnosis unit test |
 | Access denied | Collected application error | Repair least-privilege permission after investigation | Diagnosis unit test |
 | Missing evidence | Collection-error markers | Never treat missing queue counts as healthy | Recovery tests |
 | Workflow failure | Failed/timed-out/aborted execution alarms | Email operator; no recursive incident trigger | Terraform plan; live notification pending |
-| Unknown | No deterministic rule matches | Structured rule result and operator checklist; human review | Malformed/stale evidence and rule precedence tests |
+| Unknown | No deterministic rule matches | Optional Gemini advice with citations; otherwise structured escalation and runbook; no remediation | Sanitization, citation validation, failure fallback and precedence tests; live Gemini pending |
 
 Recovery means two consecutive observations, 60 seconds apart, with the approved
 worker count, completed rollout, and zero visible/in-flight messages in both queues.

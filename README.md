@@ -5,9 +5,11 @@ an ECS worker stores them in PostgreSQL. CloudWatch alarms start a Step Function
 workflow that gathers evidence, applies deterministic diagnosis rules, and requests
 human approval before changing worker capacity.
 
-This project uses deterministic rules only. No AI model, agent, Bedrock, Ollama,
-API key, or model subscription is required. Unknown cases produce a structured
-escalation with a runbook; they never invent or execute a fix.
+Deterministic rules control remediation. An optional Gemini API investigator adds
+evidence-linked advice for unknown incidents. It has no remediation permissions,
+receives only selected numeric metrics and rollout states, and falls back to a
+manual escalation if unavailable. Rules work without an API key or Bedrock.
+See [Gemini setup](docs/gemini-investigator.md).
 
 ```mermaid
 flowchart LR
@@ -23,6 +25,9 @@ flowchart LR
   Fix --> Verify[Two healthy observations]
   Verify --> SNS[Recovery or escalation email]
   Diagnose --> Escalate[Manual investigation]
+  Diagnose --> Unknown[Unknown cause]
+  Unknown --> Gemini[Optional read-only Gemini investigator]
+  Gemini --> Escalate
 ```
 
 ## Development
