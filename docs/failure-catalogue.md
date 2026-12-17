@@ -9,8 +9,8 @@
 | Poison message | DLQ alarm; visible DLQ message | Investigate payload/consumer; controlled redrive after fix | Diagnosis unit test |
 | Access denied | Collected application error | Repair least-privilege permission after investigation | Diagnosis unit test |
 | Missing evidence | Collection-error markers | Never treat missing queue counts as healthy | Recovery tests |
-| Workflow failure | Failed/timed-out/aborted execution alarms | Email operator; no recursive incident trigger | Terraform plan; live notification pending |
-| Unknown | No deterministic rule matches | Optional Gemini advice with citations; otherwise structured escalation and runbook; no remediation | Sanitization, citation validation, failure fallback and precedence tests; live Gemini pending |
+| Workflow failure | Failed/timed-out/aborted execution alarms | Email operator; no recursive incident trigger | Synthetic failed-execution alarm and email receipt passed Dec 17; timeout/abort variants not live-tested |
+| Unknown | No deterministic rule matches | Optional Gemini advice with citations; otherwise structured escalation and runbook; no remediation | Sanitization, citation validation, failure fallback and precedence tests; live Gemini and full workflow-to-SNS passed Dec 17 |
 
 Recovery means two consecutive observations, 60 seconds apart, with the approved
 worker count, completed rollout, and zero visible/in-flight messages in both queues.

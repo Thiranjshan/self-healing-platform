@@ -3,9 +3,10 @@ import json
 import os
 import re
 from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-from investigation_contract import SYSTEM_PROMPT, safe_facts, validate_advice
+from investigation_contract import SYSTEM_PROMPT, advice_schema, safe_facts, validate_advice
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -31,7 +32,8 @@ def call_model(facts, key, model):
         raise ValueError("Invalid model identifier")
     body = {"systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
             "contents": [{"role": "user", "parts": [{"text": json.dumps({"facts": facts})}]}],
-            "generationConfig": {"maxOutputTokens": 2048, "responseMimeType": "application/json"}}
+            "generationConfig": {"maxOutputTokens": 2048, "responseMimeType": "application/json",
+                                 "responseJsonSchema": advice_schema(facts)}}
     req = Request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                   data=json.dumps(body).encode("utf-8"), method="POST",
                   headers={"x-goog-api-key": key,
@@ -55,7 +57,31 @@ def fallback(reason):
             "human_review_required": True, "reason": reason}
 
 
+def list_models():
+    """Operator-only discovery; IDs only, never the key or provider error bodies."""
+    try:
+        key = read_key(os.environ["MODEL_SECRET_ARN"])
+        req = Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+                      headers={"x-goog-api-key": key})
+        with build_opener(NoRedirect()).open(req, timeout=25) as response:
+            raw = response.read(262145)
+        if len(raw) > 262144:
+            return fallback("model_list_too_large")
+        result = json.loads(raw)
+        names = [m["name"] for m in result.get("models", [])
+                 if "generateContent" in m.get("supportedGenerationMethods", [])
+                 and re.fullmatch(r"models/[A-Za-z0-9._-]{1,100}", m.get("name", ""))]
+        return {"status": "models", "models": names,
+                "more_available": bool(result.get("nextPageToken"))}
+    except HTTPError as error:
+        return fallback(f"gemini_http_{error.code}")
+    except Exception:
+        return fallback("model_discovery_failed")
+
+
 def handler(event, context):
+    if isinstance(event, dict) and event.get("mode") == "list_models":
+        return list_models()
     if not isinstance(event, dict) or event.get("cause") != "unknown":
         return fallback("not_an_unknown_incident")
     evidence = event.get("evidence")
@@ -67,9 +93,28 @@ def handler(event, context):
         facts = safe_facts(evidence)
         if not facts:
             return fallback("missing_evidence")
-        key = read_key(os.environ["MODEL_SECRET_ARN"])
-        report = validate_advice(call_model(facts, key, os.environ["MODEL_ID"]), facts)
-        return {"status": "advisory", **report}
     except Exception:
-        # Provider errors may contain credentials or user content. Do not echo them.
-        return fallback("provider_or_evidence_validation_failed")
+        return fallback("invalid_evidence")
+    try:
+        key = read_key(os.environ["MODEL_SECRET_ARN"])
+    except Exception:
+        return fallback("secret_unavailable_or_invalid")
+    try:
+        output = call_model(facts, key, os.environ["MODEL_ID"])
+    except HTTPError as error:
+        # Only a numeric HTTP status is safe to report; never echo provider bodies.
+        return fallback(f"gemini_http_{error.code}")
+    except (TimeoutError, URLError):
+        return fallback("gemini_connection_failed")
+    except Exception:
+        return fallback("gemini_response_invalid")
+    try:
+        report = validate_advice(output, facts)
+        return {"status": "advisory", **report}
+    except ValueError as error:
+        reasons = {"Unexpected model response fields": "fields", "Invalid summary": "summary",
+                   "Invalid confidence": "confidence", "Invalid evidence citations": "citations",
+                   "Invalid investigation checks": "checks"}
+        return fallback("gemini_advice_rejected_" + reasons.get(str(error), "schema"))
+    except Exception:
+        return fallback("gemini_advice_rejected_schema")
