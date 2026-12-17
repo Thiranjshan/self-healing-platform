@@ -38,8 +38,24 @@ The deterministic fallback performed no automatic action. Its collected evidence
 was not supplied, so the exact reason no specific rule matched is unverified.
 This notification does not invalidate the successful backlog execution.
 
+## Approved slow-worker recovery and cleanup
+
+The operator deployed worker revision 7 with POLL_DELAY_SECONDS=10 and submitted
+the slow-worker test workload. The queue-age workflow proposed scale_worker_to_two
+and the operator approved. SNS reported RECOVERY CHECK PASSED with final evidence
+collected at 03:54:36.548970 UTC: API 2/2, worker 2/2, both rollouts COMPLETED,
+both queues empty (visible and in-flight), queue age zero, and no application errors.
+The workflow confirmed two consecutive healthy checks.
+
+The operator restored original worker revision 6 and desired count 1. The final
+service response confirmed one PRIMARY deployment with rollout COMPLETED, running
+1, desired 1, and steady-state event. ECS deployment ecs-svc/5920909245509087685
+completed. Cleanup is confirmed. The CLI services-stable waiter returned earlier
+than rollout completion because it checks deployment count and task counts;
+rolloutState was explicitly checked afterward.
+
 ## Still to verify
 
-Live scale-to-two recovery, database alarm routing, workflow-failure notification,
+Database alarm routing, workflow-failure notification,
 and approval rejection/timeout paths for this release remain unverified. Production
 configuration is not deployed, and production readiness is not claimed.
