@@ -10,8 +10,8 @@ continue to work without it.
 
 1. Create a Gemini Developer API key in [Google AI Studio](https://aistudio.google.com/api-keys).
    Keep the Google project on its free tier if that is your budget constraint.
-   `gemini-2.5-flash-lite` is listed with free-tier access in
-   [Google's pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-2.5-flash-lite).
+   `gemini-3.1-flash-lite` passed the live smoke test and is listed with free-tier access in
+   [Google's pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite).
    Availability and quotas depend on the project; a 429 response safely escalates.
 2. In AWS account 211902758103, Sydney, open Secrets Manager → Store a new secret
    → Other type. Add key `api_key` with the Gemini key as its value. Use the default
@@ -21,7 +21,7 @@ continue to work without it.
    and variables → Actions → Variables, create `INVESTIGATOR_CONFIG_JSON`:
 
    ```json
-   {"secret_arn":"REPLACE_WITH_SECRET_ARN","model":"gemini-2.5-flash-lite"}
+   {"secret_arn":"REPLACE_WITH_SECRET_ARN","model":"gemini-3.1-flash-lite"}
    ```
 
 4. The next main CI run reads this non-secret configuration in both plan/apply.
@@ -54,6 +54,8 @@ Secrets Manager/Lambda usage follows AWS pricing separately from Gemini's free t
   free tier and monitor its quota. Google quota exhaustion falls back to escalation.
 - Truncation, safety blocking, invalid JSON, invented citations, extra action fields,
   provider outages and rate limits all fall back to deterministic escalation.
+- The request includes a JSON schema with exact allowed citation/check IDs; the
+  response is independently validated afterward. JSON mode alone is insufficient.
 - Output summaries remain untrusted model text. Citations establish which supplied
   facts were referenced, not that the model's conclusion is correct. Human review
   is always required. No generated commands are executed.
@@ -67,6 +69,13 @@ Use `python tools/check_investigator.py --profile shp-deployer` after deployment
 for one synthetic, non-mutating Lambda/API smoke test. It passes only on validated
 advice with supplied citations. It does not send SNS mail or trigger a fix.
 Full alarm → unknown → advice → email verification is a separate live check.
+
+For model discovery, run `python tools/check_investigator.py --list-models`.
+This returns model IDs using the stored key without exporting the key. Discovery
+does not guarantee a model has free-tier quota or can serve a request; confirm
+pricing and run the smoke test. Safe failure reasons distinguish secret errors,
+HTTP status (for example 404, 429, 503), invalid provider responses and rejected
+advice. Raw errors and provider bodies are never printed.
 
 Set the GitHub variable to `null` and apply through CI to remove the investigator;
 unknown incidents return directly to existing manual escalation. Rotate/revoke

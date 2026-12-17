@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
+from urllib.error import HTTPError
 
 import pytest
 import investigate
@@ -70,6 +71,20 @@ def test_model_cannot_request_execution(provider):
     assert investigate.handler(event(), None)["status"] == "unavailable"
 
 
+def test_http_failure_reports_only_status(provider):
+    provider[1].side_effect = HTTPError("https://example.test", 429, "private-key", {}, None)
+    report = investigate.handler(event(), None)
+    assert report["reason"] == "gemini_http_429"
+    assert "private-key" not in json.dumps(report)
+
+
+def test_secret_failure_does_not_call_model(provider):
+    provider[0].side_effect = ValueError("private-key")
+    report = investigate.handler(event(), None)
+    assert report["reason"] == "secret_unavailable_or_invalid"
+    provider[1].assert_not_called()
+
+
 def test_stale_queue_age_excluded():
     assert safe_facts({"queue_age": {"available": True, "seconds": 900,
                                     "timestamp": "2020-01-01T00:00:00+00:00"}}) == {}
@@ -96,6 +111,9 @@ def test_api_request_is_bounded_and_has_no_tools(monkeypatch):
     assert req.full_url == "https://generativelanguage.googleapis.com/v1beta/models/test-model:generateContent"
     assert "key" not in req.full_url
     assert body["generationConfig"]["maxOutputTokens"] == 2048
+    schema = body["generationConfig"]["responseJsonSchema"]
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["citations"]["items"]["enum"] == ["services.worker.running"]
     assert "tools" not in body
     assert opener.open.call_args.kwargs["timeout"] == 25
 
@@ -111,3 +129,12 @@ def test_invalid_provider_response_rejected(monkeypatch, body):
 
 def test_redirect_not_followed():
     assert investigate.NoRedirect().redirect_request(None, None, 302, None, {}, "https://other.test") is None
+
+
+def test_model_discovery_returns_only_supported_ids(monkeypatch, provider):
+    response_mock(monkeypatch, json.dumps({"models": [
+        {"name": "models/gemini-test", "description": "secret text", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/embedding", "supportedGenerationMethods": ["embedContent"]},
+        {"name": "unexpected/path", "supportedGenerationMethods": ["generateContent"]}]}).encode())
+    result = investigate.handler({"mode": "list_models"}, None)
+    assert result == {"status": "models", "models": ["models/gemini-test"], "more_available": False}

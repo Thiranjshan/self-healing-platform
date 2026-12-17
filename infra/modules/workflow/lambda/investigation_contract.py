@@ -20,6 +20,18 @@ Allowed check IDs: ecs_events, queue_metrics, database_sessions, permissions,
 application_logs. A human reviews your advisory response; you cannot remediate."""
 
 
+def advice_schema(facts):
+    return {"type": "object", "additionalProperties": False,
+            "required": ["summary", "confidence", "citations", "checks"],
+            "properties": {
+                "summary": {"type": "string", "minLength": 1, "maxLength": 2000},
+                "confidence": {"type": "string", "enum": ["low", "medium"]},
+                "citations": {"type": "array", "minItems": 1, "maxItems": 20,
+                              "items": {"type": "string", "enum": list(facts)}},
+                "checks": {"type": "array", "minItems": 1, "maxItems": 5,
+                           "items": {"type": "string", "enum": list(CHECKS)}}}}
+
+
 def safe_facts(evidence):
     """Exclude logs, environment variables, tokens, identifiers and order payloads."""
     facts = {}

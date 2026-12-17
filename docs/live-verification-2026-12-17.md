@@ -69,6 +69,40 @@ recovery from real database exhaustion. No real connection exhaustion was induce
 
 ## Still to verify
 
-External Gemini advice, workflow-failure notification,
-and approval rejection/timeout paths for this release remain unverified. Production
+Approval rejection/timeout paths for this release remain unverified. Production
 configuration is not deployed, and production readiness is not claimed.
+
+## Workflow-failure notification
+
+Execution `synthetic-failure-alert-1797490952` intentionally omitted the required
+alarm detail and failed in the initial Pass state, before collection or remediation.
+CloudWatch observed one failed execution at 07:02:00 UTC and transitioned
+`shp-dev-workflow-executionsfailed` to ALARM at 07:03:30.706 UTC (12:33 PM Sri Lanka).
+The alarm targeted `shp-dev-alerts`; the operator confirmed receipt of that email.
+No failure alarm is included in the incident-trigger allowlist, preventing recursion.
+
+## Gemini investigation
+
+The secret was stored by the operator in Secrets Manager; only its ARN and model
+ID were supplied to Terraform/GitHub. Model discovery succeeded without revealing
+the key. Gemini 2.5 Flash-Lite returned 404; 3.5 Flash-Lite returned intermittent
+503s and one response rejected by validation. These tests returned escalation,
+not a fix. A strict JSON schema was added in addition to independent validation.
+
+Gemini 3.1 Flash-Lite passed the direct synthetic Lambda smoke test with validated
+fact citations and allowlisted operator checks. GitHub configuration and the live
+Lambda were aligned to this model. Its free-tier eligibility was checked against
+Google's published pricing; actual quota/availability remains provider-controlled.
+
+Execution `synthetic-gemini-advisory-1797492800` then completed SUCCEEDED through
+Collect → Gather → Diagnose → CheckApproval → CheckInvestigation → Investigate →
+InvestigationResult → NotifyInvestigation. It reported the actual healthy system:
+API 2/2, worker 1/1, queues empty and no collected application errors. The model
+returned status advisory, confidence medium, action escalate and human review
+required. The SNS publication succeeded. No Approve, Fix or ScaleWorkerToTwo
+state was entered. Inbox delivery of this specific advisory was not independently
+confirmed. This was a manually started workflow test, not a new alarm transition.
+
+The initial main deployment run 49997046534 was cancelled during validation;
+its rerun deployed infrastructure and API successfully. Both services were then
+independently checked: API 2/2, worker 1/1, all rollouts COMPLETED.
