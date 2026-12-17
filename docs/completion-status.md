@@ -6,7 +6,8 @@ Updated 2026-12-17. This file separates implementation from live verification.
   API and worker deployment jobs green, both services running, and healthy HTTP response.
 - Failure catalogue: database error alarm/rule and bounded recovery added. Unit
   tests pass locally. Live zero-worker approval/recovery and replay of 33 failed
-  orders passed. Database alarm and scale-to-two live tests remain pending.
+  orders passed. Scale-to-two recovery and restoration to one normal-speed worker
+  also passed. Database alarm and workflow-failure notification tests remain pending.
 - Investigation: deterministic rules replace the model/agent phase at the user's
   request. No model dependency remains. Rules cite evidence paths, enforce freshness,
   prioritize database/IAM/deployment faults, and escalate unknown cases.
